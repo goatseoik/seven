@@ -120,8 +120,8 @@ const $=s=>document.querySelector(s);
 const SU=['♠','♥','♦','♣'],RK=[,,'2','3','4','5','6','7','8','9','10','J','Q','K','A'];
 const HN=['탑','원페어','투페어','트리플','스트레이트','백 스트레이트','마운틴','플러시','풀하우스','포카드','스티플','로티플'];
 const RL=['첫 베팅 (3장)','4번째 카드','5번째 카드','6번째 카드','마지막 히든 카드'];
-const ANTE=10,MINB=20,BASE=759375,W=p=>ON?['방장','게스트'][ON.seat?1-p:p]:(p?'상대':'나');
-let stack=[1000,1000],dealer=1,G=null,rt=0,hid=0,lb=[0,0],ON=null,remote=false;
+const START=100,ANTE=1,MINB=2,BASE=759375,W=p=>ON?['방장','게스트'][ON.seat?1-p:p]:(p?'상대':'나');
+let stack=[START,START],dealer=1,G=null,rt=0,hid=0,lb=[0,0],ON=null,remote=false;
 
 function ev5(c){
   const r=c.map(x=>x.r).sort((a,b)=>b-a),fl=c.every(x=>x.s===c[0].s),g=grp(c);
@@ -145,7 +145,7 @@ function newHand(){
   G.s=[...stack];for(let p=0;p<2;p++){const a=Math.min(ANTE,stack[p]);stack[p]-=a;G.pot+=a}
   if(!ON)aiPick();rt=0;render();
 }
-function reset(){stack=[1000,1000];dealer=1;newHand()}
+function reset(){stack=[START,START];dealer=1;newHand()}
 function aiPick(){
   const h=G.h[1];let bi=0,bs=-1;
   for(let i=0;i<4;i++){
@@ -226,7 +226,7 @@ function ai(){
   const s=strength(1)-pen+(Math.random()-.5)*.24;
   const mx=Math.min(G.bet[p]+stack[p],G.bet[o]+stack[o]),can=mx>G.bet[o];
   const mn=Math.min(mx,Math.max(G.bet[o]*2,G.bet[o]+MINB));
-  const rz=f=>Math.max(mn,Math.min(mx,Math.round((G.bet[o]+f*(tp+tc))/5)*5));
+  const rz=f=>Math.max(mn,Math.min(mx,Math.round(G.bet[o]+f*(tp+tc))));
   if(tc>0){
     if(s>.78&&can&&Math.random()<.7)act(p,'r',rz(.75));
     else if(s>.28+tc/(tp+tc)*.7)act(p,'c');
@@ -259,7 +259,7 @@ function goOnline(code,make){
   if(!window.Peer){L.textContent='온라인 기능을 불러오지 못했어요. 인터넷 연결을 확인하세요.';return}
   L.textContent='연결 중…';
   const peer=make?new Peer(PFX+code):new Peer(),me={code,peer,seat:make?0:1,sent:0,conn:null};
-  ON=me;stack=[1000,1000];
+  ON=me;stack=[START,START];
   peer.on('open',()=>{if(ON!==me)return;
     if(make){L.textContent='방 코드 '+code+': 친구에게 이 코드를 알려주세요';waitView('상대를 기다리는 중입니다.')}
     else hook(peer.connect(PFX+code,{reliable:true}),me)});
@@ -272,7 +272,7 @@ function goOnline(code,make){
 function hook(c,me){
   const L=$('#ls');
   c.on('open',()=>{if(ON!==me)return;me.conn=c;
-    if(me.seat===0){L.textContent='방 코드 '+me.code+' (방장)';stack=[1000,1000];dealer=1;newHand()}
+    if(me.seat===0){L.textContent='방 코드 '+me.code+' (방장)';stack=[START,START];dealer=1;newHand()}
     else{L.textContent='방 코드 '+me.code+', 연결됨';waitView('방장이 시작하길 기다리는 중입니다.')}});
   c.on('data',d=>{if(ON!==me)return;
     if(d&&d.full){L.textContent='이미 두 명이 앉은 방이에요.';leave();return}
@@ -297,7 +297,7 @@ function render(){
   $('#c1').innerHTML=G.h[1].map((c,i)=>cardEl(c,!G.show&&!c.o,i)).join('');
   [0,1].forEach(p=>{$('#b'+p).innerHTML=G.bet[p]?`<span class="chip${G.bet[p]!==lb[p]?' pop':''}">${G.bet[p]}</span>`:'';lb[p]=G.bet[p]});
   const tp=G.pot+G.bet[0]+G.bet[1];
-  $('#pot').innerHTML=`<div class="stk">${'<i></i>'.repeat(Math.min(9,Math.ceil(tp/50)))}</div>팟 ${tp}`+(G.phase==='bet'?`<small>${RL[G.rd]}</small>`:'');
+  $('#pot').innerHTML=`<div class="stk">${'<i></i>'.repeat(Math.min(9,Math.ceil(tp/5)))}</div>팟 ${tp}`+(G.phase==='bet'?`<small>${RL[G.rd]}</small>`:'');
   $('#msg').textContent=hint();$('#msg').className=G.over?'res '+G.res:'';
   $('#c0').classList.toggle('glow',!!G.over&&G.res==='w');$('#c1').classList.toggle('glow',!!G.over&&G.res==='l');
   $('#w0').classList.toggle('on',!G.over&&G.phase==='bet'&&G.turn===0);$('#w1').classList.toggle('on',!G.over&&G.phase==='bet'&&G.turn===1);
