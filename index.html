@@ -199,7 +199,7 @@ function showdown(){
   const sc=W(0)+' '+n(0)+' vs '+W(1)+' '+n(1)+'. ';
   if(s[0]>s[1]){stack[0]+=g;m=sc+W(0)+' 승리, 팟 '+g+'칩 획득.'}
   else if(s[1]>s[0]){stack[1]+=g;m=sc+W(1)+' 승리, 팟 '+g+'칩 획득.'}
-  else{stack[0]+=g/2;stack[1]+=g/2;m=sc+'무승부. 팟을 나눕니다.'}
+  else{const h=Math.floor(g/2),x=g-2*h,more=G.s[0]-stack[0]>=G.s[1]-stack[1]?0:1;stack[0]+=h;stack[1]+=h;stack[more]+=x;m=sc+'무승부. 팟을 나눕니다.'}
   G.pot=0;finish(m);
 }
 function win(o,m){const g=G.pot+G.bet[0]+G.bet[1];stack[o]+=g;G.pot=0;G.bet=[0,0];G.phase='end';finish(m+'. '+W(o)+'가 팟 '+g+'칩 획득')}
