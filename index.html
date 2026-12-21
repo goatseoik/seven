@@ -114,6 +114,7 @@ button.r,.go{background:linear-gradient(#e6c262,#c49a3a)}
     <li><b>탑</b> 아무 족보도 없을 때</li>
   </ol></details>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const SU=['♠','♥','♦','♣'],RK=[,,'2','3','4','5','6','7','8','9','10','J','Q','K','A'];
@@ -236,14 +237,13 @@ function ai(){
   }
 }
 
-const cid=(()=>{try{let v=localStorage.getItem('pcid');if(!v){v=Math.random().toString(36).slice(2);localStorage.setItem('pcid',v)}return v}catch(e){return Math.random().toString(36).slice(2)}})();
 const flip=S=>{const r=JSON.parse(JSON.stringify(S)),g=r.G,sw=a=>[a[1],a[0]];r.stack=sw(r.stack);r.dealer=1-r.dealer;if(g){g.h=sw(g.h);g.bet=sw(g.bet);g.acted=sw(g.acted);g.s=sw(g.s);g.turn=1-g.turn;if(g.res)g.res={w:'l',l:'w',t:'t'}[g.res]}return r};
 function push(){
-  if(!ON||!ON.ref||remote||!G||G.phase==='wait')return;
+  if(!ON||!ON.conn||!ON.conn.open||remote||!G||G.phase==='wait')return;
   const S={stack,dealer,G},c=ON.seat?flip(S):JSON.parse(JSON.stringify(S));
   c.G.h.forEach(h=>h.forEach(x=>{delete x.sn;delete x.f}));
   const n=Math.random();ON.sent=n;
-  ON.ref.update({st:JSON.stringify(c),n}).catch(()=>{$('#ls').textContent='저장에 실패했어요. 연결을 확인하세요.'});
+  try{ON.conn.send({st:JSON.stringify(c),n})}catch(e){$('#ls').textContent='전송에 실패했어요. 연결을 확인하세요.'}
 }
 function waitView(m){G.h=[[],[]];G.phase='wait';G.over=false;G.bet=[0,0];G.pot=0;G.id=-1;G.msg=m;remote=true;render();remote=false}
 function apply(d){
@@ -252,23 +252,34 @@ function apply(d){
   if(G&&S.G.id===G.id){const o={};G.h.forEach(h=>h.forEach(c=>o[c.r+'-'+c.s]=c));S.G.h.forEach(h=>h.forEach(c=>{const p=o[c.r+'-'+c.s];if(p){c.sn=p.sn;c.f=p.f}}))}
   stack=S.stack;dealer=S.dealer;G=S.G;rt=0;remote=true;render();remote=false;next();
 }
-async function goOnline(code,make){
-  const L=$('#ls');if(ON&&ON.unsub)ON.unsub();ON=null;
-  const db=await claude.use('db').catch(()=>null);
-  if(!db){L.textContent='온라인 기능을 쓸 수 없어요. 로그인한 상태로 공유 링크에서 열어주세요.';return}
-  const ref=db.doc('tables/'+code);let d=null;
-  try{const s=await ref.get();d=s.exists?s.data():null}catch(e){}
-  let seat=0;
-  if(!d){if(!make){L.textContent='없는 방 코드예요.';return}await ref.set({host:cid,guest:'',st:'',n:0})}
-  else if(d.host===cid)seat=0;
-  else if(!d.guest||d.guest===cid){seat=1;await ref.update({guest:cid})}
-  else{L.textContent='이미 두 명이 앉은 방이에요.';return}
-  ON={code,ref,seat,sent:0};stack=[1000,1000];
-  L.textContent=seat?'방 코드 '+code+', 방장이 시작하길 기다리는 중':'방 코드 '+code+': 친구에게 이 코드를 알려주세요';
-  waitView(seat?'방장이 시작하길 기다리는 중입니다.':'상대를 기다리는 중입니다.');
-  ON.unsub=ref.onSnapshot(s=>{const v=s.exists?s.data():null;if(!v)return;
-    if(ON.seat===0&&v.guest&&!v.st){stack=[1000,1000];dealer=1;L.textContent='방 코드 '+code+' (방장)';newHand()}
-    else apply(v)},()=>{L.textContent='연결 오류가 발생했어요.'});
+const PFX='goatseoik-seven-poker-';
+function leave(){if(ON&&ON.peer)try{ON.peer.destroy()}catch(e){}ON=null}
+function goOnline(code,make){
+  const L=$('#ls');leave();
+  if(!window.Peer){L.textContent='온라인 기능을 불러오지 못했어요. 인터넷 연결을 확인하세요.';return}
+  L.textContent='연결 중…';
+  const peer=make?new Peer(PFX+code):new Peer(),me={code,peer,seat:make?0:1,sent:0,conn:null};
+  ON=me;stack=[1000,1000];
+  peer.on('open',()=>{if(ON!==me)return;
+    if(make){L.textContent='방 코드 '+code+': 친구에게 이 코드를 알려주세요';waitView('상대를 기다리는 중입니다.')}
+    else hook(peer.connect(PFX+code,{reliable:true}),me)});
+  if(make)peer.on('connection',c=>{
+    if(me.conn&&me.conn.open){c.on('open',()=>{c.send({full:1});setTimeout(()=>c.close(),500)});return}
+    hook(c,me)});
+  peer.on('error',e=>{if(ON!==me)return;
+    L.textContent=e.type==='unavailable-id'?'코드가 겹쳤어요. 방을 다시 만들어 주세요.':e.type==='peer-unavailable'?'없는 방 코드예요.':'연결 오류가 발생했어요. ('+e.type+')'});
+}
+function hook(c,me){
+  const L=$('#ls');
+  c.on('open',()=>{if(ON!==me)return;me.conn=c;
+    if(me.seat===0){L.textContent='방 코드 '+me.code+' (방장)';stack=[1000,1000];dealer=1;newHand()}
+    else{L.textContent='방 코드 '+me.code+', 연결됨';waitView('방장이 시작하길 기다리는 중입니다.')}});
+  c.on('data',d=>{if(ON!==me)return;
+    if(d&&d.full){L.textContent='이미 두 명이 앉은 방이에요.';leave();return}
+    apply(d)});
+  c.on('close',()=>{if(ON!==me||me.conn!==c)return;me.conn=null;
+    if(me.seat===0){L.textContent='상대가 나갔어요. 같은 코드로 다시 들어올 수 있어요.';waitView('상대를 기다리는 중입니다.')}
+    else{L.textContent='방장과 연결이 끊겼어요.';waitView('연결이 끊겼습니다.')}});
 }
 function cardEl(c,hide,i){
   let k='card',st='';
@@ -321,7 +332,7 @@ function ctl(){
 }
 $('#mk').onclick=()=>goOnline(Math.random().toString(36).slice(2,6).toUpperCase(),1);
 $('#jn').onclick=()=>{const c=$('#cd').value.trim().toUpperCase();if(c)goOnline(c,0)};
-$('#cp').onclick=()=>{if(ON&&ON.unsub)ON.unsub();ON=null;$('#ls').textContent='';reset()};
+$('#cp').onclick=()=>{leave();$('#ls').textContent='';reset()};
 newHand();
 </script>
 </body>
