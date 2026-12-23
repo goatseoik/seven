@@ -90,12 +90,29 @@ button.r,.go{background:linear-gradient(#e6c262,#c49a3a)}
 #lob button{min-height:38px;font-size:14px;flex:0 0 auto;padding:0 12px}
 #cd{width:76px;min-height:38px;border-radius:10px;border:1.5px solid var(--cream);background:rgba(0,0,0,.25);color:var(--cream);text-align:center;font:inherit;text-transform:uppercase}
 #ls{flex-basis:100%;margin:0;font-size:13px;color:var(--mute)}
+
+#lob select,#nm{min-height:38px;border-radius:10px;border:1.5px solid var(--cream);background:rgba(0,0,0,.25);color:var(--cream);font:inherit;font-size:14px;padding:0 8px}
+#nm{width:92px}
+#opp{display:flex;flex-direction:column;gap:8px}
+.op{display:grid;grid-template-columns:92px 1fr;align-items:center;gap:8px;padding:6px 8px;border-radius:14px;background:rgba(0,0,0,.2);transition:opacity .2s}
+.op.on{box-shadow:0 0 0 2px var(--line),0 0 14px rgba(210,168,74,.55)}
+.op.fd{opacity:.45}
+.op .nm{font:700 15px 'Bodoni Moda',Georgia,serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.op .sm{font-size:12px;color:var(--mute)}.op .bt{font-size:12px;color:var(--line);min-height:16px}.op .hn{font-size:12px;color:var(--line)}
+.op .cards{justify-content:flex-start;min-height:45px;gap:3px}
+.op .cards .card{flex:0 1 32px;width:32px;border-radius:4px}
+.op .card i{font-size:11px;left:3px;top:2px}.op .card i s{font-size:9px}.op .card u{display:none}.op .card em{font-size:17px;padding-top:8px}
+.op .card.back::after{font-size:13px}
+.op .deal{--dy:-60px}
+.op.win .cards .card{box-shadow:0 0 0 2px var(--line),0 0 14px 3px rgba(210,168,74,.75)}
+#msg.res{font-size:16px}
+.who.fd{opacity:.5}
 </style>
 </head>
 <body>
 <main class="table">
-  <section id="lob"><button id="mk">온라인 방 만들기</button><input id="cd" maxlength="4" placeholder="코드" aria-label="방 코드"><button id="jn">입장</button><button id="cp">컴퓨터와</button><p id="ls"></p></section>
-  <section class="seat"><div class="who" id="w1"></div><div class="cards" id="c1"></div><div class="bet" id="b1"></div></section>
+  <section id="lob"><input id="nm" maxlength="8" placeholder="내 이름" aria-label="내 이름"><select id="np" aria-label="인원"><option value="2">2인</option><option value="3">3인</option><option value="4">4인</option><option value="5" selected>5인</option></select><button id="cp">컴퓨터와</button><button id="mk">방 만들기</button><input id="cd" maxlength="4" placeholder="코드" aria-label="방 코드"><button id="jn">입장</button><p id="ls"></p></section>
+  <section id="opp"></section>
   <section class="mid"><div class="pot" id="pot"></div><p id="msg" aria-live="polite"></p></section>
   <section class="seat"><div class="bet" id="b0"></div><div class="cards" id="c0"></div><div class="who" id="w0"></div></section>
   <section id="ctl"></section>
@@ -120,9 +137,11 @@ const $=s=>document.querySelector(s);
 const SU=['♠','♥','♦','♣'],RK=[,,'2','3','4','5','6','7','8','9','10','J','Q','K','A'];
 const HN=['탑','원페어','투페어','트리플','스트레이트','백 스트레이트','마운틴','플러시','풀하우스','포카드','스티플','로티플'];
 const RL=['첫 베팅 (3장)','4번째 카드','5번째 카드','6번째 카드','마지막 히든 카드'];
-const START=100,ANTE=1,MINB=2,BASE=759375,W=p=>ON?['방장','게스트'][ON.seat?1-p:p]:(p?'상대':'나');
-let stack=[START,START],dealer=1,G=null,rt=0,hid=0,lb=[0,0],ON=null,remote=false;
+const START=100,ANTE=1,MINB=2,BASE=759375,AIN=['컴퓨터 A','컴퓨터 B','컴퓨터 C','컴퓨터 D'],PFX='goatseoik-seven-poker4-';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let P=[],G=null,me=0,dealer=0,hid=0,rt=0,NET=null,R=null,lb=[];
 
+// ---------- 족보 ----------
 function ev5(c){
   const r=c.map(x=>x.r).sort((a,b)=>b-a),fl=c.every(x=>x.s===c[0].s),g=grp(c);
   const u=g.length===5;let str=u&&r[0]-r[4]===4,k=g.map(x=>x[1]);
@@ -139,201 +158,284 @@ function vis(cs){if(!cs.length)return 0;const g=grp(cs);let s=pcat(g);for(let i=
 function best(c){let b=0;const k=(s,a)=>{if(a.length===5){b=Math.max(b,ev5(a));return}for(let i=s;i<c.length;i++)k(i+1,[...a,c[i]])};k(0,[]);return b}
 function deck(){const d=[];for(let s=0;s<4;s++)for(let r=2;r<=14;r++)d.push({r,s});for(let i=d.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]]}return d}
 
-function newHand(){
-  dealer=1-dealer;const d=deck(),dl=()=>({...d.pop(),o:false});
-  G={id:++hid,d,h:[[dl(),dl(),dl(),dl()],[dl(),dl(),dl(),dl()]],bet:[0,0],pot:0,acted:[false,false],turn:0,rd:0,phase:'pick',over:false,show:false,msg:''};
-  G.s=[...stack];for(let p=0;p<2;p++){const a=Math.min(ANTE,stack[p]);stack[p]-=a;G.pot+=a}
-  if(!ON)aiPick();rt=0;render();
-}
-function reset(){stack=[START,START];dealer=1;newHand()}
-function aiPick(){
-  const h=G.h[1];let bi=0,bs=-1;
-  for(let i=0;i<4;i++){
-    const rest=h.filter((_,j)=>j!==i),sc=[0,0,0,0];rest.forEach(x=>sc[x.s]++);
-    const s=pcat(grp(rest))*100+Math.max(...sc)*10+rest.reduce((a,x)=>a+x.r,0)/3;
-    if(s>bs){bs=s;bi=i}
-  }
-  h.splice(bi,1);
-  const g=grp(h),pr=g[0][0]>=2?g[0][1]:0;
-  (h.filter(x=>x.r!==pr).sort((a,b)=>b.r-a.r)[0]||h[0]).o=true;
-}
+// ---------- 진행 (방장/혼자일 때만 실행) ----------
+const isHost=()=>!NET||NET.host;
+const ids=()=>P.map((_,i)=>i);
+const live=p=>G.in[p]&&!G.fd[p];
+const actable=p=>live(p)&&P[p].stack>0;
+const nxt=(p,f)=>{for(let k=1;k<=P.length;k++){const q=(p+k)%P.length;if(f(q))return q}return -1};
+const total=()=>G.c.reduce((a,b)=>a+b,0);
+const maxB=()=>Math.max(...G.bet);
 const pstep=p=>G.h[p].length===4?'discard':G.h[p].some(x=>x.o)?'done':'open';
-const canPick=()=>G.phase==='pick'&&pstep(0)!=='done'&&(!ON||ON.seat===0||pstep(1)==='done');
-const hint=()=>G.phase!=='pick'?G.msg:pstep(0)==='done'||!canPick()?'상대가 카드를 고르는 중입니다.':pstep(0)==='discard'?'4장을 받았습니다. 버릴 카드를 한 장 탭하세요. (판돈 '+ANTE+'씩)':'공개할 카드를 한 장 탭하세요. 나머지 둘은 히든입니다.';
-function pick(i){
-  if(!canPick())return;
-  if(pstep(0)==='discard')G.h[0].splice(i,1);else G.h[0][i].o=true;
-  if(pstep(0)==='done'&&pstep(1)==='done')startRound(0);else render();
+function put(p,a){P[p].stack-=a;G.bet[p]+=a;G.c[p]+=a}
+function lim(p){
+  const mb=maxB(),o=ids().filter(q=>q!==p&&live(q)).map(q=>G.bet[q]+P[q].stack);
+  const mx=Math.min(G.bet[p]+P[p].stack,o.length?Math.max(...o):0),mn=Math.min(mx,Math.max(mb*2,mb+MINB));
+  return{mb,mx,mn,can:mx>mb,tc:Math.min(mb-G.bet[p],P[p].stack)};
+}
+function newHand(){
+  dealer=nxt(dealer,p=>P[p].stack>0);
+  const d=deck(),z=()=>P.map(()=>0);
+  G={id:++hid,k:0,d,dealer,in:P.map(x=>x.stack>0),fd:P.map(()=>false),h:P.map(()=>[]),bet:z(),c:z(),acted:P.map(()=>false),s:P.map(x=>x.stack),turn:-1,rd:0,phase:'pick',over:false,show:false,final:false,win:null,msg:''};
+  ids().forEach(p=>{if(!G.in[p])return;for(let k=0;k<4;k++)G.h[p].push({...d.pop(),o:false});const a=Math.min(ANTE,P[p].stack);P[p].stack-=a;G.c[p]+=a});
+  rt=0;ids().forEach(p=>{if(G.in[p]&&P[p].type==='ai')aiPick(p)});
+  allPicked()?startRound(0):sync();
+}
+function resetGame(){P.forEach(x=>x.stack=START);dealer=Math.random()*P.length|0;newHand()}
+function allPicked(){return ids().every(q=>!G.in[q]||pstep(q)==='done')}
+function doPick(p,i){
+  if(!G||G.phase!=='pick'||!G.in[p]||pstep(p)==='done')return;
+  const h=G.h[p];if(!(i>=0&&i<h.length))return;
+  if(pstep(p)==='discard')h.splice(i,1);else h[i].o=true;
+  allPicked()?startRound(0):sync();
 }
 function startRound(rd){
-  G.rd=rd;G.phase='bet';G.bet=[0,0];G.acted=[false,false];
-  const a=vis(G.h[0].filter(x=>x.o)),b=vis(G.h[1].filter(x=>x.o));
-  G.turn=a>b?0:b>a?1:1-dealer;G.msg=W(G.turn)+'부터 베팅합니다.';
-  render();next();
+  G.rd=rd;G.phase='bet';G.bet=G.bet.map(()=>0);G.acted=G.acted.map(()=>false);
+  if(ids().filter(actable).length<=1)return runout();
+  let b=-1,bs=-1;
+  for(let k=1;k<=P.length;k++){const q=(G.dealer+k)%P.length;if(!actable(q))continue;const v=vis(G.h[q].filter(x=>x.o));if(v>bs){bs=v;b=q}}
+  G.turn=b;G.msg=P[b].name+'부터 베팅합니다.';sync();
 }
-
-function act(p,t,to){
-  if(G.over||G.phase!=='bet')return;const o=1-p,tc=G.bet[o]-G.bet[p];rt=0;
-  if(t==='f')return win(o,W(p)+' 폴드');
-  if(t==='c'){
-    const a=Math.min(tc,stack[p]);stack[p]-=a;G.bet[p]+=a;
-    if(G.bet[o]>G.bet[p]){const x=G.bet[o]-G.bet[p];G.bet[o]-=x;stack[o]+=x}
-    G.msg=W(p)+(a?': 콜 '+a:': 체크');
-  }else{
-    stack[p]-=to-G.bet[p];G.bet[p]=to;G.acted[o]=false;
-    G.msg=W(p)+(stack[p]?': 레이즈 '+to:': 올인 '+to);
-  }
+function doAct(p,t,to){
+  if(!G||G.over||G.phase!=='bet'||G.turn!==p)return;
+  rt=0;
+  if(t==='f'){
+    G.fd[p]=true;G.acted[p]=true;G.msg=P[p].name+': 폴드';
+    const L=ids().filter(live);if(L.length===1)return foldWin(L[0]);
+  }else if(t==='c'){
+    const a=lim(p).tc;put(p,a);G.msg=P[p].name+(a?(P[p].stack?': 콜 '+a:': 올인 콜 '+a):': 체크');
+  }else if(t==='r'){
+    const l=lim(p);if(!l.can)return;
+    to=Math.max(l.mn,Math.min(l.mx,Math.round(+to||0)));put(p,to-G.bet[p]);
+    ids().forEach(q=>{if(q!==p)G.acted[q]=false});
+    G.msg=P[p].name+(P[p].stack?': 레이즈 '+to:': 올인 '+to);
+  }else return;
   G.acted[p]=true;
-  if(G.acted[0]&&G.acted[1]&&G.bet[0]===G.bet[1])street();else{G.turn=o;render();next()}
+  const A=ids().filter(actable),m=maxB();
+  if(A.length===0||A.every(q=>G.acted[q]&&G.bet[q]===m)||(A.length===1&&G.bet[A[0]]>=m))return street();
+  G.turn=nxt(p,q=>actable(q)&&!(G.acted[q]&&G.bet[q]===m));
+  sync();
 }
 function street(){
-  G.pot+=G.bet[0]+G.bet[1];G.bet=[0,0];G.acted=[false,false];
-  if(stack[0]===0||stack[1]===0){while(G.h[0].length<7)G.h.forEach(h=>h.push({...G.d.pop(),o:true}));return showdown()}
+  G.bet=G.bet.map(()=>0);G.acted=G.acted.map(()=>false);
+  if(ids().filter(actable).length<=1)return runout();
   if(G.rd===4)return showdown();
-  G.rd++;G.h.forEach(h=>h.push({...G.d.pop(),o:G.rd<4}));
+  G.rd++;ids().forEach(p=>{if(live(p))G.h[p].push({...G.d.pop(),o:G.rd<4})});
   startRound(G.rd);
 }
+function runout(){ids().forEach(p=>{if(live(p))while(G.h[p].length<7)G.h[p].push({...G.d.pop(),o:true})});showdown()}
 function showdown(){
-  G.show=true;G.phase='end';
-  const s=[best(G.h[0]),best(G.h[1])],n=i=>HN[Math.floor(s[i]/BASE)],g=G.pot;let m;
-  const sc=W(0)+' '+n(0)+' vs '+W(1)+' '+n(1)+'. ';
-  if(s[0]>s[1]){stack[0]+=g;m=sc+W(0)+' 승리, 팟 '+g+'칩 획득.'}
-  else if(s[1]>s[0]){stack[1]+=g;m=sc+W(1)+' 승리, 팟 '+g+'칩 획득.'}
-  else{const h=Math.floor(g/2),x=g-2*h,more=G.s[0]-stack[0]>=G.s[1]-stack[1]?0:1;stack[0]+=h;stack[1]+=h;stack[more]+=x;m=sc+'무승부. 팟을 나눕니다.'}
-  G.pot=0;finish(m);
+  G.show=true;G.phase='end';G.bet=G.bet.map(()=>0);
+  const L=ids().filter(live),sc={};L.forEach(p=>sc[p]=best(G.h[p]));
+  const gain=P.map(()=>0),lv=[...new Set(G.c.filter(x=>x>0))].sort((a,b)=>a-b);let prev=0;
+  for(const v of lv){
+    const amt=G.c.reduce((a,c)=>a+Math.max(0,Math.min(c,v)-prev),0);prev=v;
+    let el=L.filter(p=>G.c[p]>=v);
+    if(!el.length){const top=Math.max(...L.map(p=>G.c[p]));el=L.filter(p=>G.c[p]===top)}
+    const bs=Math.max(...el.map(p=>sc[p])),W=el.filter(p=>sc[p]===bs),sh=Math.floor(amt/W.length);
+    let r=amt-sh*W.length;W.forEach(p=>gain[p]+=sh);
+    for(let k=1;r>0&&k<=P.length;k++){const q=(G.dealer+k)%P.length;if(W.includes(q)){gain[q]++;r--}}
+  }
+  gain.forEach((g,p)=>P[p].stack+=g);G.c=G.c.map(()=>0);G.win=gain.map(g=>g>0);
+  const ws=ids().filter(p=>gain[p]>0).map(p=>P[p].name+' +'+gain[p]+' ('+HN[Math.floor(sc[p]/BASE)]+')');
+  finish(ws.join(', ')+' 획득');
 }
-function win(o,m){const g=G.pot+G.bet[0]+G.bet[1];stack[o]+=g;G.pot=0;G.bet=[0,0];G.phase='end';finish(m+'. '+W(o)+'가 팟 '+g+'칩 획득')}
+function foldWin(w){const g=total();P[w].stack+=g;G.c=G.c.map(()=>0);G.bet=G.bet.map(()=>0);G.phase='end';G.win=P.map((_,p)=>p===w);finish(P[w].name+' 승리, 팟 '+g+'칩 획득')}
 function finish(m){
-  G.over=true;G.res=stack[0]>G.s[0]?'w':stack[0]<G.s[0]?'l':'t';
-  if(stack[0]<=0)m+=' '+W(0)+' 칩을 모두 잃었습니다.';else if(stack[1]<=0)m+=' '+W(1)+' 칩을 모두 잃었습니다.';
-  G.msg=m;render();
-}
-function next(){
-  if(G.over||G.phase!=='bet')return;const id=G.id,t=G.turn;
-  if(stack[t]===0){if(!ON||t===0)setTimeout(()=>{if(G.id===id)act(t,'c')},500);return}
-  if(t===1&&!ON)setTimeout(()=>{if(G.id===id&&!G.over)ai()},900+Math.random()*500);
+  G.over=true;const al=ids().filter(p=>P[p].stack>0);
+  if(al.length<2){G.final=true;m+=' · '+P[al[0]].name+' 최종 우승!'}
+  else if(!NET&&P[me].stack<=0){G.final=true;m+=' · 칩을 모두 잃었습니다.'}
+  G.msg=m;sync();
 }
 
+// ---------- 컴퓨터 ----------
+function aiPick(p){
+  const h=G.h[p];
+  if(h.length===4){let bi=0,bs=-1;
+    for(let i=0;i<4;i++){const rest=h.filter((_,j)=>j!==i),sc=[0,0,0,0];rest.forEach(x=>sc[x.s]++);
+      const s=pcat(grp(rest))*100+Math.max(...sc)*10+rest.reduce((a,x)=>a+x.r,0)/3;if(s>bs){bs=s;bi=i}}
+    h.splice(bi,1)}
+  if(!h.some(x=>x.o)){const g=grp(h),pr=g[0][0]>=2?g[0][1]:0;(h.filter(x=>x.r!==pr).sort((a,b)=>b.r-a.r)[0]||h[0]).o=true}
+}
 function strength(p){
   const cs=G.h[p],n=cs.length,sc=[0,0,0,0];cs.forEach(x=>sc[x.s]++);
   if(n>=5){const c=Math.floor(best(cs)/BASE);let s=[.3,.55,.68,.8,.86,.87,.88,.9,.95,.98,1,1][c];if(n<7&&c<7&&Math.max(...sc)===4)s+=.12;return s}
   const c=pcat(grp(cs)),hi=Math.max(...cs.map(x=>x.r));
   return ({0:.2+hi/60,1:.5,2:.7,3:.8,7:.95})[c]+(Math.max(...sc)>=3?.08:0);
 }
-function ai(){
-  const p=1,o=0,tc=G.bet[o]-G.bet[p],tp=G.pot+G.bet[0]+G.bet[1];
-  const ov=G.h[0].filter(x=>x.o),pen=ov.length?pcat(grp(ov))*.03:0;
-  const s=strength(1)-pen+(Math.random()-.5)*.24;
-  const mx=Math.min(G.bet[p]+stack[p],G.bet[o]+stack[o]),can=mx>G.bet[o];
-  const mn=Math.min(mx,Math.max(G.bet[o]*2,G.bet[o]+MINB));
-  const rz=f=>Math.max(mn,Math.min(mx,Math.round(G.bet[o]+f*(tp+tc))));
+function ai(p){
+  const{mb,mx,mn,can,tc}=lim(p),tp=total(),opp=ids().filter(q=>q!==p&&live(q));
+  let pen=0;opp.forEach(q=>{const ov=G.h[q].filter(x=>x.o);if(ov.length)pen=Math.max(pen,pcat(grp(ov))*.03)});
+  const s=strength(p)-pen-(opp.length-1)*.04+(Math.random()-.5)*.24;
+  const rz=f=>Math.max(mn,Math.min(mx,Math.round(mb+f*(tp+tc))));
   if(tc>0){
-    if(s>.78&&can&&Math.random()<.7)act(p,'r',rz(.75));
-    else if(s>.28+tc/(tp+tc)*.7)act(p,'c');
-    else act(p,'f');
+    if(s>.78&&can&&Math.random()<.7)doAct(p,'r',rz(.75));
+    else if(s>.28+tc/(tp+tc)*.7)doAct(p,'c');
+    else doAct(p,'f');
   }else{
-    if(can&&(s>.62||Math.random()<.08))act(p,'r',rz(.5+Math.random()*.4));
-    else act(p,'c');
+    if(can&&(s>.62||Math.random()<.08))doAct(p,'r',rz(.5+Math.random()*.4));
+    else doAct(p,'c');
   }
 }
 
-const flip=S=>{const r=JSON.parse(JSON.stringify(S)),g=r.G,sw=a=>[a[1],a[0]];r.stack=sw(r.stack);r.dealer=1-r.dealer;if(g){g.h=sw(g.h);g.bet=sw(g.bet);g.acted=sw(g.acted);g.s=sw(g.s);g.turn=1-g.turn;if(g.res)g.res={w:'l',l:'w',t:'t'}[g.res]}return r};
-function push(){
-  if(!ON||!ON.conn||!ON.conn.open||remote||!G||G.phase==='wait')return;
-  const S={stack,dealer,G},c=ON.seat?flip(S):JSON.parse(JSON.stringify(S));
-  c.G.h.forEach(h=>h.forEach(x=>{delete x.sn;delete x.f}));
-  const n=Math.random();ON.sent=n;
-  try{ON.conn.send({st:JSON.stringify(c),n})}catch(e){$('#ls').textContent='전송에 실패했어요. 연결을 확인하세요.'}
+// ---------- 동기화 ----------
+const pub=()=>P.map(x=>({name:x.name,stack:x.stack,type:x.type==='ai'?'ai':'p'}));
+function view(p){
+  const g=Object.assign({},G);delete g.d;
+  g.h=G.h.map((h,q)=>h.map(c=>q===p||c.o||(G.show&&live(q))?c:{x:1,o:false}));
+  return g;
 }
-function waitView(m){G.h=[[],[]];G.phase='wait';G.over=false;G.bet=[0,0];G.pot=0;G.id=-1;G.msg=m;remote=true;render();remote=false}
-function apply(d){
-  if(!d.st||d.n===ON.sent)return;
-  let S=JSON.parse(d.st);if(ON.seat)S=flip(S);
-  if(G&&S.G.id===G.id){const o={};G.h.forEach(h=>h.forEach(c=>o[c.r+'-'+c.s]=c));S.G.h.forEach(h=>h.forEach(c=>{const p=o[c.r+'-'+c.s];if(p){c.sn=p.sn;c.f=p.f}}))}
-  stack=S.stack;dealer=S.dealer;G=S.G;rt=0;remote=true;render();remote=false;next();
+function sync(){
+  if(!isHost())return;
+  if(G){G.k++;
+    if(!G.over&&G.phase==='bet'&&P[G.turn]&&P[G.turn].type==='ai'){const id=G.id,k=G.k,t=G.turn;setTimeout(()=>{if(G&&G.id===id&&G.k===k)ai(t)},700+Math.random()*500)}
+  }
+  render();
+  if(NET)P.forEach((x,p)=>{if(x.type==='net'&&x.conn&&x.conn.open)try{x.conn.send(G?{t:'st',P:pub(),G:view(p),me:p}:{t:'lobby',P:pub(),me:p})}catch(e){}});
 }
-const PFX='goatseoik-seven-poker-';
-function leave(){if(ON&&ON.peer)try{ON.peer.destroy()}catch(e){}ON=null}
-function goOnline(code,make){
-  const L=$('#ls');leave();
-  if(!window.Peer){L.textContent='온라인 기능을 불러오지 못했어요. 인터넷 연결을 확인하세요.';return}
-  L.textContent='연결 중…';
-  const peer=make?new Peer(PFX+code):new Peer(),me={code,peer,seat:make?0:1,sent:0,conn:null};
-  ON=me;stack=[START,START];
-  peer.on('open',()=>{if(ON!==me)return;
-    if(make){L.textContent='방 코드 '+code+': 친구에게 이 코드를 알려주세요';waitView('상대를 기다리는 중입니다.')}
-    else hook(peer.connect(PFX+code,{reliable:true}),me)});
-  if(make)peer.on('connection',c=>{
-    if(me.conn&&me.conn.open){c.on('open',()=>{c.send({full:1});setTimeout(()=>c.close(),500)});return}
-    hook(c,me)});
-  peer.on('error',e=>{if(ON!==me)return;
-    L.textContent=e.type==='unavailable-id'?'코드가 겹쳤어요. 방을 다시 만들어 주세요.':e.type==='peer-unavailable'?'없는 방 코드예요.':'연결 오류가 발생했어요. ('+e.type+')'});
-}
-function hook(c,me){
-  const L=$('#ls');
-  c.on('open',()=>{if(ON!==me)return;me.conn=c;
-    if(me.seat===0){L.textContent='방 코드 '+me.code+' (방장)';stack=[START,START];dealer=1;newHand()}
-    else{L.textContent='방 코드 '+me.code+', 연결됨';waitView('방장이 시작하길 기다리는 중입니다.')}});
-  c.on('data',d=>{if(ON!==me)return;
-    if(d&&d.full){L.textContent='이미 두 명이 앉은 방이에요.';leave();return}
-    apply(d)});
-  c.on('close',()=>{if(ON!==me||me.conn!==c)return;me.conn=null;
-    if(me.seat===0){L.textContent='상대가 나갔어요. 같은 코드로 다시 들어올 수 있어요.';waitView('상대를 기다리는 중입니다.')}
-    else{L.textContent='방장과 연결이 끊겼어요.';waitView('연결이 끊겼습니다.')}});
-}
-function cardEl(c,hide,i){
-  let k='card',st='';
-  if(!c.sn){c.sn=1;k+=' deal';st=` style="animation-delay:${G.phase==='pick'?(i||0)*70:0}ms"`}
-  if(hide){c.f=0;return `<div class="${k} back"${st}></div>`}
-  if(c.f===0)k+=' flip';c.f=1;
-  const t=RK[c.r],u=SU[c.s];
-  return `<div class="${k} ${c.s===1||c.s===2?'r':''} ${c.o?'':'hid'}"${st}><i>${t}<s>${u}</s></i><em>${u}</em><u>${t}<s>${u}</s></u></div>`;
-}
-function render(){
-  const hn=G.h[0].length>=5?HN[Math.floor(best(G.h[0])/BASE)]:'';
-  $('#w0').innerHTML=`<b>나</b><span>${stack[0]}칩</span>${hn?`<span class="hn">${hn}</span>`:''}`;
-  $('#w1').innerHTML=`<b>상대</b><span>${stack[1]}칩</span>`;
-  $('#c0').innerHTML=G.h[0].map((c,i)=>cardEl(c,0,i)).join('');
-  $('#c1').innerHTML=G.h[1].map((c,i)=>cardEl(c,!G.show&&!c.o,i)).join('');
-  [0,1].forEach(p=>{$('#b'+p).innerHTML=G.bet[p]?`<span class="chip${G.bet[p]!==lb[p]?' pop':''}">${G.bet[p]}</span>`:'';lb[p]=G.bet[p]});
-  const tp=G.pot+G.bet[0]+G.bet[1];
-  $('#pot').innerHTML=`<div class="stk">${'<i></i>'.repeat(Math.min(9,Math.ceil(tp/5)))}</div>팟 ${tp}`+(G.phase==='bet'?`<small>${RL[G.rd]}</small>`:'');
-  $('#msg').textContent=hint();$('#msg').className=G.over?'res '+G.res:'';
-  $('#c0').classList.toggle('glow',!!G.over&&G.res==='w');$('#c1').classList.toggle('glow',!!G.over&&G.res==='l');
-  $('#w0').classList.toggle('on',!G.over&&G.phase==='bet'&&G.turn===0);$('#w1').classList.toggle('on',!G.over&&G.phase==='bet'&&G.turn===1);
-  if(canPick())document.querySelectorAll('#c0 .card').forEach((el,i)=>{
-    el.classList.add('pk');el.tabIndex=0;el.setAttribute('role','button');
-    el.onclick=()=>pick(i);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(i)}};
+function uiPick(i){if(!isHost())return send({t:'pick',i});doPick(me,i)}
+function uiAct(a,to){if(!isHost())return send({t:'act',a,to});doAct(me,a,to)}
+function send(m){if(NET&&NET.c&&NET.c.open)try{NET.c.send(m)}catch(e){}}
+
+// ---------- 화면 ----------
+function cardsH(q,cs){
+  if(!R||R.id!==G.id)R={id:G.id,n:[],b:[]};
+  const n=R.n[q]||0,bk=R.b[q]||[];
+  const out=cs.map((c,i)=>{
+    let k='card',st='';
+    const back=c.x||!(q===me||c.o||(G.show&&live(q)));
+    if(i>=n){k+=' deal';st=` style="animation-delay:${G.phase==='pick'?i*70:0}ms"`}else if(bk[i]&&!back)k+=' flip';
+    if(back)return `<div class="${k} back"${st}></div>`;
+    const t=RK[c.r],u=SU[c.s];
+    return `<div class="${k} ${c.s===1||c.s===2?'r':''} ${c.o?'':'hid'}"${st}><i>${t}<s>${u}</s></i><em>${u}</em><u>${t}<s>${u}</s></u></div>`;
   });
-  ctl();push();
+  R.n[q]=cs.length;R.b[q]=cs.map(c=>!!(c.x||!(q===me||c.o||(G.show&&live(q)))));
+  return out.join('');
+}
+const order=()=>{const o=[];for(let k=1;k<P.length;k++)o.push((me+k)%P.length);return o};
+const chip=(q,v)=>{const h=v?`<span class="chip${v!==lb[q]?' pop':''}">${v}</span>`:'';lb[q]=v;return h};
+function render(){
+  const M=$('#msg');
+  if(!G){
+    $('#opp').innerHTML=order().map(q=>`<div class="op"><div><div class="nm">${esc(P[q].name)}</div><div class="sm">${P[q].type==='ai'?'컴퓨터':'참가'}</div></div><div class="cards"></div></div>`).join('');
+    $('#w0').innerHTML=P[me]?`<b>${esc(P[me].name)}</b>`:'';$('#c0').innerHTML='';$('#b0').innerHTML='';$('#pot').innerHTML='';
+    M.className='';M.textContent=NET?(NET.host?'친구를 기다리는 중 ('+P.length+'/5명)':'방장이 시작하길 기다리는 중입니다.'):'';
+    const c=$('#ctl');
+    if(NET&&NET.host&&P.length){const n=Math.min(5,Math.max(+$('#np').value,P.length));c.innerHTML=`<div class="act"><button class="go" id="go">${n}명으로 시작${n>P.length?' (컴퓨터 '+(n-P.length)+')':''}</button></div>`;$('#go').onclick=hostStart}
+    else c.innerHTML='';
+    return;
+  }
+  const mine=G.h[me]||[],showHn=mine.length>=5&&!mine.some(c=>c.x);
+  $('#w0').className='who'+(G.fd[me]?' fd':'')+(!G.over&&G.phase==='bet'&&G.turn===me?' on':'');
+  $('#w0').innerHTML=`<b>${esc(P[me].name)}</b><span>${P[me].stack}칩${G.in[me]?(G.fd[me]?' · 폴드':''):' · 탈락'}</span>${showHn?`<span class="hn">${HN[Math.floor(best(mine)/BASE)]}</span>`:''}`;
+  $('#c0').innerHTML=cardsH(me,mine);$('#b0').innerHTML=chip(me,G.bet[me]);
+  $('#opp').innerHTML=order().map(q=>{
+    const h=G.h[q],sh=G.show&&live(q)&&h.length>=5&&!h.some(c=>c.x);
+    return `<div class="op${!G.over&&G.phase==='bet'&&G.turn===q?' on':''}${!G.in[q]||G.fd[q]?' fd':''}${G.over&&G.win&&G.win[q]?' win':''}"><div><div class="nm">${esc(P[q].name)}</div><div class="sm">${P[q].stack}칩${!G.in[q]?' · 탈락':G.fd[q]?' · 폴드':''}</div><div class="bt">${chip(q,G.bet[q])}</div>${sh?`<div class="hn">${HN[Math.floor(best(h)/BASE)]}</div>`:''}</div><div class="cards">${cardsH(q,h)}</div></div>`;
+  }).join('');
+  const tp=G.c.reduce((a,b)=>a+b,0);
+  $('#pot').innerHTML=`<div class="stk">${'<i></i>'.repeat(Math.min(9,Math.ceil(tp/5)))}</div>팟 ${tp}`+(G.phase==='bet'?`<small>${RL[G.rd]}</small>`:'');
+  const mp=G.phase==='pick'&&G.in[me]?(G.h[me].length===4?'discard':G.h[me].some(x=>x.o)?'done':'open'):'done';
+  M.textContent=G.phase!=='pick'?G.msg:mp==='discard'?'4장을 받았습니다. 버릴 카드를 한 장 탭하세요. (판돈 '+ANTE+'씩)':mp==='open'?'공개할 카드를 한 장 탭하세요. 나머지 둘은 히든입니다.':'다른 사람이 카드를 고르는 중입니다.';
+  const res=G.over?(P[me].stack>G.s[me]?'w':P[me].stack<G.s[me]?'l':'t'):'';
+  M.className=G.over?'res '+res:'';
+  $('#c0').classList.toggle('glow',!!(G.over&&G.win&&G.win[me]));
+  if(mp!=='done')document.querySelectorAll('#c0 .card').forEach((el,i)=>{
+    el.classList.add('pk');el.tabIndex=0;el.setAttribute('role','button');
+    el.onclick=()=>uiPick(i);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();uiPick(i)}};
+  });
+  ctl();
 }
 function ctl(){
   const c=$('#ctl');
-  if(G.over&&ON&&ON.seat===1){c.innerHTML='<p class="wait">방장이 다음 판을 시작합니다</p>';return}
-  if(G.over){const bust=stack[0]<=0||stack[1]<=0;c.innerHTML=`<div class="act"><button class="go" id="go">${bust?'새 게임':'다음 판'}</button></div>`;$('#go').onclick=bust?reset:newHand;return}
+  if(G.over){
+    if(!isHost()){c.innerHTML='<p class="wait">방장이 다음 판을 시작합니다</p>';return}
+    c.innerHTML=`<div class="act"><button class="go" id="go">${G.final?'새 게임':'다음 판'}</button></div>`;$('#go').onclick=G.final?resetGame:newHand;return;
+  }
   if(G.phase!=='bet'){c.innerHTML='';return}
-  if(G.turn!==0){c.innerHTML='<p class="wait">상대가 생각 중<span class="dots"><b></b><b></b><b></b></span></p>';return}
-  const tc=G.bet[1]-G.bet[0],tp=G.pot+G.bet[0]+G.bet[1];
-  const mx=Math.min(G.bet[0]+stack[0],G.bet[1]+stack[1]),can=mx>G.bet[1];
-  const mn=Math.min(mx,Math.max(G.bet[1]*2,G.bet[1]+MINB));
+  if(G.turn!==me){c.innerHTML=`<p class="wait">${esc(P[G.turn].name)} 차례<span class="dots"><b></b><b></b><b></b></span></p>`;return}
+  const{mb,mx,mn,can,tc}=lim(me),tp=total();
   rt=Math.max(mn,Math.min(mx,rt||mn));
   c.innerHTML=(can?`<div class="rs"><input id="sl" type="range" min="${mn}" max="${mx}" step="1" value="${rt}" aria-label="레이즈 금액"><div class="q"><button data-f="0">최소</button><button data-f="0.5">½ 팟</button><button data-f="1">팟</button><button data-f="9">올인</button></div></div>`:'')
-    +`<div class="act"><button id="bf">폴드</button><button id="bc">${tc?'콜 '+Math.min(tc,stack[0]):'체크'}</button>${can?`<button class="r" id="br">레이즈 ${rt}</button>`:''}</div>`;
-  $('#bf').onclick=()=>act(0,'f');
-  $('#bc').onclick=()=>act(0,'c');
+    +`<div class="act"><button id="bf">폴드</button><button id="bc">${tc?'콜 '+tc:'체크'}</button>${can?`<button class="r" id="br">레이즈 ${rt}</button>`:''}</div>`;
+  $('#bf').onclick=()=>uiAct('f');$('#bc').onclick=()=>uiAct('c');
   if(can){
     const set=v=>{rt=Math.max(mn,Math.min(mx,Math.round(v)));$('#sl').value=rt;$('#br').textContent='레이즈 '+rt};
-    $('#sl').oninput=e=>set(+e.target.value);
-    $('#br').onclick=()=>act(0,'r',rt);
-    document.querySelectorAll('.q button').forEach(b=>b.onclick=()=>{
-      const f=+b.dataset.f;set(f===0?mn:f===9?mx:G.bet[1]+f*(tp+tc));
-    });
+    $('#sl').oninput=e=>set(+e.target.value);$('#br').onclick=()=>uiAct('r',rt);
+    document.querySelectorAll('.q button').forEach(b=>b.onclick=()=>{const f=+b.dataset.f;set(f===0?mn:f===9?mx:mb+f*(tp+tc))});
   }
 }
-$('#mk').onclick=()=>goOnline(Math.random().toString(36).slice(2,6).toUpperCase(),1);
-$('#jn').onclick=()=>{const c=$('#cd').value.trim().toUpperCase();if(c)goOnline(c,0)};
-$('#cp').onclick=()=>{leave();$('#ls').textContent='';reset()};
-newHand();
+
+// ---------- 시작/온라인 ----------
+const myName=()=>($('#nm').value.trim()||'나').slice(0,8);
+function leave(){if(NET)try{NET.peer.destroy()}catch(e){}NET=null}
+function startLocal(){
+  leave();$('#ls').textContent='';me=0;const n=+$('#np').value;
+  P=[{name:myName(),stack:START,type:'me'}];for(let i=1;i<n;i++)P.push({name:AIN[i-1],stack:START,type:'ai'});
+  G=null;dealer=Math.random()*n|0;newHand();
+}
+function hostStart(){
+  const n=Math.min(5,Math.max(+$('#np').value,P.length));let a=0;
+  while(P.length<n)P.push({name:AIN[a++],stack:START,type:'ai'});
+  P.forEach(x=>x.stack=START);dealer=Math.random()*P.length|0;$('#ls').textContent='방 코드 '+NET.code+' (방장)';newHand();
+}
+function makeRoom(){
+  const L=$('#ls');leave();
+  if(!window.Peer){L.textContent='온라인 기능을 불러오지 못했어요. 인터넷 연결을 확인하세요.';return}
+  const code=Math.random().toString(36).slice(2,6).toUpperCase(),peer=new Peer(PFX+code),N={host:true,peer,code};
+  NET=N;me=0;G=null;P=[{name:myName(),stack:START,type:'me'}];L.textContent='연결 중…';render();
+  peer.on('open',()=>{if(NET===N)L.textContent='방 코드 '+code+': 친구들에게 알려주세요 (최대 5명)'});
+  peer.on('connection',c=>{
+    c.on('data',d=>{if(NET===N)hostData(c,d)});
+    c.on('close',()=>{if(NET===N)drop(c)});
+  });
+  peer.on('error',e=>{if(NET===N)L.textContent=e.type==='unavailable-id'?'코드가 겹쳤어요. 방을 다시 만들어 주세요.':'연결 오류가 발생했어요. ('+e.type+')'});
+}
+function hostData(c,d){
+  if(!d||typeof d!=='object')return;
+  const p=P.findIndex(x=>x.conn===c);
+  if(d.t==='hello'){
+    const nm=String(d.name||'친구').trim().slice(0,8)||'친구';
+    if(p>=0){P[p].name=nm;return sync()}
+    if(G){c.send({t:'busy',m:'이미 게임이 시작된 방이에요.'});return}
+    if(P.length>=5){c.send({t:'busy',m:'방이 꽉 찼어요. (최대 5명)'});return}
+    P.push({name:nm,stack:START,type:'net',conn:c});return sync();
+  }
+  if(p<0||!G||P[p].type!=='net')return;
+  if(d.t==='pick')doPick(p,d.i|0);
+  else if(d.t==='act'&&['f','c','r'].includes(d.a))doAct(p,d.a,d.to);
+}
+function drop(c){
+  const p=P.findIndex(x=>x.conn===c);if(p<0)return;
+  if(!G){P.splice(p,1);return sync()}
+  const x=P[p];x.type='ai';x.conn=null;x.name=x.name.slice(0,6)+'(컴)';
+  if(G.phase==='pick'&&G.in[p]&&pstep(p)!=='done'){aiPick(p);if(allPicked())return startRound(0)}
+  sync();
+}
+function join(code){
+  const L=$('#ls');leave();
+  if(!window.Peer){L.textContent='온라인 기능을 불러오지 못했어요. 인터넷 연결을 확인하세요.';return}
+  const peer=new Peer(),N={host:false,peer,code};NET=N;G=null;P=[];L.textContent='연결 중…';
+  peer.on('open',()=>{if(NET!==N)return;
+    const c=peer.connect(PFX+code,{reliable:true,serialization:'json'});N.c=c;
+    c.on('open',()=>{if(NET!==N)return;c.send({t:'hello',name:myName()});L.textContent='방 코드 '+code+', 연결됨'});
+    c.on('data',d=>{if(NET!==N||!d)return;
+      if(d.t==='busy'){L.textContent=d.m;leave();return}
+      if(d.t==='lobby'||d.t==='st'){P=d.P;me=d.me;G=d.t==='st'?d.G:null;render()}});
+    c.on('close',()=>{if(NET!==N)return;L.textContent='방장과 연결이 끊겼어요.';leave()});
+  });
+  peer.on('error',e=>{if(NET===N)L.textContent=e.type==='peer-unavailable'?'없는 방 코드예요.':'연결 오류가 발생했어요. ('+e.type+')'});
+}
+try{$('#nm').value=localStorage.getItem('pk_nm')||''}catch(e){}
+$('#nm').onchange=()=>{
+  const n=myName();try{localStorage.setItem('pk_nm',$('#nm').value.trim())}catch(e){}
+  if(!NET||NET.host){if(P[me]){P[me].name=n;sync()}}else send({t:'hello',name:n});
+};
+$('#np').onchange=()=>{if(!NET)startLocal();else if(NET.host&&!G)render()};
+$('#cp').onclick=startLocal;
+$('#mk').onclick=makeRoom;
+$('#jn').onclick=()=>{const c=$('#cd').value.trim().toUpperCase();if(c)join(c)};
+startLocal();
 </script>
 </body>
 </html>
