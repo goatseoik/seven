@@ -139,6 +139,7 @@ const HN=['탑','원페어','투페어','트리플','스트레이트','백 스�
 const RL=['첫 베팅 (3장)','4번째 카드','5번째 카드','6번째 카드','마지막 히든 카드'];
 const START=100,ANTE=1,MINB=2,BASE=759375,AIN=['컴퓨터 A','컴퓨터 B','컴퓨터 C','컴퓨터 D'],PFX='goatseoik-seven-poker4-';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const CID=(()=>{try{let v=localStorage.getItem('pk_cid');if(!v){v=Math.random().toString(36).slice(2);localStorage.setItem('pk_cid',v)}return v}catch(e){return Math.random().toString(36).slice(2)}})();
 let P=[],G=null,me=0,dealer=0,hid=0,rt=0,NET=null,R=null,lb=[];
 
 // ---------- 족보 ----------
@@ -384,52 +385,75 @@ function makeRoom(){
   if(!window.Peer){L.textContent='온라인 기능을 불러오지 못했어요. 인터넷 연결을 확인하세요.';return}
   const code=Math.random().toString(36).slice(2,6).toUpperCase(),peer=new Peer(PFX+code),N={host:true,peer,code};
   NET=N;me=0;G=null;P=[{name:myName(),stack:START,type:'me'}];L.textContent='연결 중…';render();
-  peer.on('open',()=>{if(NET===N)L.textContent='방 코드 '+code+': 친구들에게 알려주세요 (최대 5명)'});
+  peer.on('open',()=>{if(NET!==N)return;N.opened=true;L.textContent=G?'방 코드 '+code+' (방장)':'방 코드 '+code+': 친구들에게 알려주세요 (최대 5명)'});
   peer.on('connection',c=>{
     c.on('data',d=>{if(NET===N)hostData(c,d)});
     c.on('close',()=>{if(NET===N)drop(c)});
   });
-  peer.on('error',e=>{if(NET===N)L.textContent=e.type==='unavailable-id'?'코드가 겹쳤어요. 방을 다시 만들어 주세요.':'연결 오류가 발생했어요. ('+e.type+')'});
+  peer.on('disconnected',()=>{if(NET===N)setTimeout(()=>{if(NET===N&&peer.disconnected&&!peer.destroyed)try{peer.reconnect()}catch(e){}},1500)});
+  peer.on('error',e=>{if(NET!==N)return;
+    if(e.type==='unavailable-id'){L.textContent=N.opened?'방 코드를 다시 잡는 중…':'코드가 겹쳤어요. 방을 다시 만들어 주세요.';return}
+    L.textContent=['network','server-error','socket-error','socket-closed','disconnected'].includes(e.type)?'서버 연결이 잠깐 끊겼어요. 다시 연결하는 중… (게임은 계속돼요)':'연결 오류가 발생했어요. ('+e.type+')'});
 }
 function hostData(c,d){
   if(!d||typeof d!=='object')return;
-  const p=P.findIndex(x=>x.conn===c);
+  const p=P.findIndex(x=>x.conn===c);if(p>=0)P[p].seen=Date.now();
+  if(d.t==='pong')return;
   if(d.t==='hello'){
     const nm=String(d.name||'친구').trim().slice(0,8)||'친구';
     if(p>=0){P[p].name=nm;return sync()}
+    const r=d.cid?P.findIndex(x=>x.cid===d.cid&&x.type!=='me'):-1;
+    if(r>=0){const x=P[r];if(x.conn&&x.conn!==c)try{x.conn.close()}catch(e){}x.conn=c;x.type='net';x.name=nm;x.seen=Date.now();return sync()}
     if(G){c.send({t:'busy',m:'이미 게임이 시작된 방이에요.'});return}
     if(P.length>=5){c.send({t:'busy',m:'방이 꽉 찼어요. (최대 5명)'});return}
-    P.push({name:nm,stack:START,type:'net',conn:c});return sync();
+    P.push({name:nm,stack:START,type:'net',conn:c,cid:d.cid,seen:Date.now()});return sync();
   }
   if(p<0||!G||P[p].type!=='net')return;
   if(d.t==='pick')doPick(p,d.i|0);
   else if(d.t==='act'&&['f','c','r'].includes(d.a))doAct(p,d.a,d.to);
 }
 function drop(c){
-  const p=P.findIndex(x=>x.conn===c);if(p<0)return;
+  const p=P.findIndex(x=>x.conn===c);if(p<0)return;try{c.close()}catch(e){}
   if(!G){P.splice(p,1);return sync()}
-  const x=P[p];x.type='ai';x.conn=null;x.name=x.name.slice(0,6)+'(컴)';
+  const x=P[p];x.type='ai';x.conn=null;x.name=x.name.replace(/\(컴\)$/,'').slice(0,6)+'(컴)';
   if(G.phase==='pick'&&G.in[p]&&pstep(p)!=='done'){aiPick(p);if(allPicked())return startRound(0)}
   sync();
 }
-function join(code){
+function join(code,tries){
   const L=$('#ls');leave();
   if(!window.Peer){L.textContent='온라인 기능을 불러오지 못했어요. 인터넷 연결을 확인하세요.';return}
-  const peer=new Peer(),N={host:false,peer,code};NET=N;G=null;P=[];L.textContent='연결 중…';
+  const peer=new Peer(),N={host:false,peer,code,tries:tries||0};NET=N;
+  if(!tries){G=null;P=[]}
+  L.textContent=tries?'연결이 끊겼어요. 다시 연결하는 중… ('+tries+')':'연결 중…';
+  const retry=()=>{if(NET!==N)return;if(N.tries>=20){L.textContent='방장과 연결할 수 없어요. 코드를 다시 입력해 주세요.';leave();return}N.tries++;setTimeout(()=>{if(NET===N)join(code,N.tries)},2000)};
+  N.retry=retry;
   peer.on('open',()=>{if(NET!==N)return;
     const c=peer.connect(PFX+code,{reliable:true,serialization:'json'});N.c=c;
-    c.on('open',()=>{if(NET!==N)return;c.send({t:'hello',name:myName()});L.textContent='방 코드 '+code+', 연결됨'});
-    c.on('data',d=>{if(NET!==N||!d)return;
+    c.on('open',()=>{if(NET!==N)return;N.tries=0;N.last=Date.now();c.send({t:'hello',name:myName(),cid:CID});L.textContent='방 코드 '+code+', 연결됨'});
+    c.on('data',d=>{if(NET!==N||!d)return;N.last=Date.now();
+      if(d.t==='ping')return send({t:'pong'});
       if(d.t==='busy'){L.textContent=d.m;leave();return}
       if(d.t==='lobby'||d.t==='st'){P=d.P;me=d.me;G=d.t==='st'?d.G:null;render()}});
-    c.on('close',()=>{if(NET!==N)return;L.textContent='방장과 연결이 끊겼어요.';leave()});
+    c.on('close',retry);
   });
-  peer.on('error',e=>{if(NET===N)L.textContent=e.type==='peer-unavailable'?'없는 방 코드예요.':'연결 오류가 발생했어요. ('+e.type+')'});
+  peer.on('error',e=>{if(NET!==N)return;
+    if(e.type==='peer-unavailable'&&!N.tries&&!G){L.textContent='없는 방 코드예요.';leave();return}
+    retry()});
 }
+setInterval(()=>{
+  if(!NET)return;const now=Date.now();
+  if(NET.host)P.slice().forEach(x=>{if(x.type!=='net'||!x.conn)return;if(now-(x.seen||now)>10000)drop(x.conn);else if(x.conn.open)try{x.conn.send({t:'ping'})}catch(e){}});
+  else if(NET.c&&NET.c.open&&now-(NET.last||now)>10000){try{NET.c.close()}catch(e){}NET.retry&&NET.retry()}
+},3000);
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible'||!NET)return;
+  if(NET.host){if(NET.peer.disconnected&&!NET.peer.destroyed)try{NET.peer.reconnect()}catch(e){}}
+  else if(!(NET.c&&NET.c.open))join(NET.code,Math.max(1,NET.tries));
+});
 try{$('#nm').value=localStorage.getItem('pk_nm')||''}catch(e){}
 $('#nm').onchange=()=>{
   const n=myName();try{localStorage.setItem('pk_nm',$('#nm').value.trim())}catch(e){}
-  if(!NET||NET.host){if(P[me]){P[me].name=n;sync()}}else send({t:'hello',name:n});
+  if(!NET||NET.host){if(P[me]){P[me].name=n;sync()}}else send({t:'hello',name:n,cid:CID});
 };
 $('#np').onchange=()=>{if(!NET)startLocal();else if(NET.host&&!G)render()};
 $('#cp').onclick=startLocal;
